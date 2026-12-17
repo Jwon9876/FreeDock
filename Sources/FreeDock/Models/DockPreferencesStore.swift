@@ -2,6 +2,7 @@ import SwiftUI
 
 enum DockPreferenceChange: Equatable {
   case orientation(Orientation)
+  case edge(DockScreenEdge?, DockEdgeAlignment)
   case iconSize(Double)
   case magnificationEnabled(Bool)
   case magnification(Double)
@@ -41,6 +42,8 @@ enum DockManagementAction: Equatable {
   case duplicateDock(UUID)
   case deleteDock(UUID)
   case setDockDisplay(UUID, UUID?)
+  case setFreeDockEnabled(UUID, Bool)
+  case setNativeDockAllowed(UUID, Bool)
   case addDockItems(UUID)
   case addSmartStack(UUID, SmartStackSource)
   case addTrash(UUID)
@@ -58,6 +61,13 @@ enum DockManagementAction: Equatable {
 extension DockConfig {
   mutating func apply(_ change: DockPreferenceChange) {
     switch change {
+    case .edge(let edge, let alignment):
+      guard displayPlacement != nil else { return }
+      if let edge {
+        orientation = edge.isCompatible(with: .vertical) ? .vertical : .horizontal
+      }
+      displayPlacement?.edge = edge
+      displayPlacement?.alignment = edge == nil ? nil : alignment
     case .orientation(let value):
       orientation = value
     case .iconSize(let value):
@@ -104,6 +114,9 @@ final class DockPreferencesStore: ObservableObject {
   @Published private(set) var profiles: [DockProfile]
   @Published private(set) var activeProfileID: UUID
   @Published private(set) var docks: [DockConfig]
+  @Published var hiddenFreeDockDisplays: Set<UUID> = []
+  @Published var blockedNativeDockDisplays: Set<UUID> = []
+  @Published var nativeDockStatus = ""
   @Published private(set) var displays: [DockDisplayDescriptor]
   @Published private(set) var permissionState: PreferencesPermissionState
   @Published private(set) var launchAtLoginState: LaunchAtLoginState

@@ -37,10 +37,10 @@ enum PreferencesPane: String, CaseIterable, Identifiable, Hashable {
   var subtitle: String {
     switch self {
     case .appearance: return "How this dock looks."
-    case .layout: return "Icon size, spacing, and magnification."
+    case .layout: return "Icons, screen edges, and alignment."
     case .content: return "What this dock shows, and in which order."
     case .behavior: return "Hiding, fullscreen, and Quick Launch."
-    case .general: return "Shortcuts and startup, for every profile."
+    case .general: return "Displays, shortcuts, and startup for every profile."
     case .profiles: return "Activation rules for the active profile."
     case .privacy: return "The macOS permissions FreeDock asks for."
     case .backups: return "Export, import, and restore your configuration."

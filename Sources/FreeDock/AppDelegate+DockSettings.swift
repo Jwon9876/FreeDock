@@ -295,7 +295,7 @@ extension AppDelegate {
     configManager.save()
 
     switch change {
-    case .iconSize, .autoHideWhenDocked:
+    case .iconSize, .autoHideWhenDocked, .edge:
       scheduleMenuRefresh()
     case .orientation, .magnificationEnabled, .magnification,
       .itemSpacing, .appearance, .surfaceOpacity, .blurStyle,

@@ -107,7 +107,7 @@ extension DockPreferencesView {
   ) -> String {
     switch permission {
     case .accessibility:
-      return "Window switching"
+      return "Window switching and Dock blocking"
     case .screenRecording:
       return "Window thumbnails"
     }
@@ -130,7 +130,7 @@ extension DockPreferencesView {
     switch permission {
     case .accessibility:
       return
-        "Required for window switching. Lets FreeDock find and bring forward an app’s windows across Desktops. It does not read what you type."
+        "Lets FreeDock focus windows and limit pointer movement at selected bottom edges. Dock blocking does not monitor the keyboard."
     case .screenRecording:
       return
         "Optional. Shows the current content of each window, including windows on other Desktops. Window switching still works without it. Each browser window reflects its selected tab; inactive tabs are not captured separately. macOS may require FreeDock to reopen after approval."

@@ -12,6 +12,10 @@ extension AppDelegate {
     guard previous != updated else { return }
 
     if previous.orientation != updated.orientation {
+      if suspendedDockIDs.contains(dockID) {
+        showDock(updated)
+        return
+      }
       rebuildVisibleDock(dockID, using: updated)
       return
     }
@@ -49,6 +53,8 @@ extension AppDelegate {
         enabled: updated.autoHideWhenDocked,
         orientation: updated.orientation
       )
+    } else if previous.displayPlacement != updated.displayPlacement {
+      _ = reconcileDisplay(for: updated)
     } else if previous.autoHideDelay != updated.autoHideDelay {
       dockPanels[dockID]?.scheduleAutoHide()
     }
@@ -111,6 +117,14 @@ extension AppDelegate {
   ) {
     guard let panel = dockPanels[dockID] else { return }
 
+    if panel.pinnedPlacement != nil {
+      panel.revealImmediately()
+      panel.autoHideWhenDocked = enabled
+      updateAutoHideGeometry(for: panel)
+      if enabled { panel.scheduleAutoHide() }
+      return
+    }
+
     if !enabled {
       panel.revealImmediately()
     }
@@ -169,6 +183,11 @@ extension AppDelegate {
   }
 
   func showDock(_ config: DockConfig) {
+    guard canShowDock(config) else {
+      suspendedDockIDs.insert(config.id)
+      return
+    }
+    suspendedDockIDs.remove(config.id)
     let rect = NSRect(
       origin: config.position,
       size: NSSize(width: 400, height: 70))
@@ -406,6 +425,7 @@ extension AppDelegate {
   }
 
   func restoreDocks() {
+    updateNativeDockLock()
     let performanceInterval = PerformanceTrace.begin("DockRestore")
     defer { PerformanceTrace.end(performanceInterval) }
     for dock in configManager.config.docks {
@@ -469,6 +489,7 @@ extension AppDelegate {
       panel.tearDown()
     }
     dockPanels.removeAll()
+    suspendedDockIDs.removeAll()
     dockStates.removeAll()
     runtimeDisplayStates.removeAll()
   }

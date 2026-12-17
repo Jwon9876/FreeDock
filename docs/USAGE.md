@@ -16,6 +16,18 @@
 
 Launch at login requires macOS 13 or later.
 
+## Display settings
+
+For a main display with the macOS Dock and a second display with FreeDock on the right, follow these steps.
+
+1. Open **Settings → General → Displays**. Leave **Allow macOS Dock** on for the main display. Turn it off for each screen where the bottom edge should not summon Apple's Dock. Use **Enable Accessibility** if prompted.
+2. Enable **FreeDock** on the second display. **Add FreeDock** creates a vertical dock on the right if that display has no dock in this profile. Switching FreeDock off preserves its contents.
+3. For an existing dock, open **Layout → Placement**, choose the display, then choose **Right** and **Center**. Use **Behavior** to configure auto-hide. An edge shared with another monitor stays visible. Dragging the handle restores manual positioning.
+
+The display switches apply across profiles. Each dock keeps its own edge and alignment. A pinned dock waits for its display to reconnect. Existing manual placements are preserved.
+
+Blocking requires the macOS Dock to be at the bottom. While FreeDock runs, it adjusts mouse movement in the last two points of selected bottom edges. It leaves eight points at each corner and passes through shared boundaries, clicks and drags. These exceptions can still reveal the macOS Dock. The filter does not change system preferences, observe keystrokes or record movement. If Apple's Dock has already moved, reveal it once on the desired screen. If all connected displays are marked blocked, the main display is temporarily allowed.
+
 ## Build and development commands
 
 The app targets macOS 12 or later on Apple Silicon and Intel. CI builds and tests on macOS 15; older systems are not exercised by the current CI. Building locally also requires a Mac that can run a Swift 6 toolchain. `Package.swift` declares Swift tools 6.0 and has no third-party dependencies.

@@ -14,6 +14,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   let dockID: UUID
   var onQuickLaunchClose: (() -> Void)?
   var dockOrientation: Orientation = .horizontal
+  var pinnedPlacement: DockDisplayPlacement?
   var autoHideDelay: TimeInterval = 1
   var revealDelay: TimeInterval = 0.15
   var hideInFullscreen = false {
@@ -271,7 +272,8 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     let isInteractiveResize = !resizeInteractionTokens.isEmpty
     let wasAutoHidden = isAutoHidden
     let hiddenEdge = autoHideEdge
-    let hiddenVisibleFrame = activeScreen?.visibleFrame
+    let display = activeScreen
+    let hiddenVisibleFrame = display?.visibleFrame
     let originalFrame =
       isInteractiveResize
       ? (resizeReferenceFrame ?? frame)
@@ -284,12 +286,17 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hosting.layoutSubtreeIfNeeded()
     let intrinsicSize = hosting.fittingSize
     let enforcedSize = enforcedSize(for: intrinsicSize)
-    let anchoredFrame = DockPanelResizeGeometry.anchoredFrame(
-      from: originalFrame,
-      size: enforcedSize,
-      orientation: dockOrientation,
-      dockedEdge: preservedEdge
-    )
+    let anchoredFrame =
+      display.flatMap {
+        pinnedPlacement?.alignedFrame(
+          size: enforcedSize, screen: $0.frame, visible: $0.visibleFrame)
+      }
+      ?? DockPanelResizeGeometry.anchoredFrame(
+        from: originalFrame,
+        size: enforcedSize,
+        orientation: dockOrientation,
+        dockedEdge: preservedEdge
+      )
 
     container.setFrameSize(enforcedSize)
     hosting.frame = container.bounds
@@ -447,15 +454,15 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
 
     guard autoHideWhenDocked,
       !isFullscreenHidden,
-      transientInteractionTokens.isEmpty,
-      let edge = autoHideEdge,
-      let visibleFrame = activeScreen?.visibleFrame,
-      let restingFrame = shownFrame
+      transientInteractionTokens.isEmpty, autoHideEdge != nil
     else { return }
 
     let work = DispatchWorkItem { [weak self] in
-      guard let self else { return }
-      guard !self.isAutoHidden, !self.isFullscreenHidden else { return }
+      // Recent applications can resize the shelf during the hide delay.
+      guard let self, !self.isAutoHidden, !self.isFullscreenHidden,
+        let edge = self.autoHideEdge, let visibleFrame = self.activeScreen?.visibleFrame,
+        let restingFrame = self.shownFrame
+      else { return }
 
       self.revealCompletionWorkItem?.cancel()
       self.revealCompletionWorkItem = nil

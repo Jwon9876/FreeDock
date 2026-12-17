@@ -37,6 +37,7 @@ Keep everyday apps in one dock and project tools in another. FreeDock runs along
 | Make it yours | What you can do |
 | --- | --- |
 | **Give each workspace its own dock** | Add horizontal or vertical docks on any display, each with its own apps, size, magnification and auto-hide behavior. |
+| **Set up each display** | [Choose where the macOS Dock can appear](docs/USAGE.md#display-settings) and keep FreeDock centered on a selected edge as its contents change. |
 | **Change gears with profiles** | Switch layouts from the menu bar or a shortcut. Automate switches when an app becomes active or a display connects. |
 | **Keep files within reach** | Pin documents and folders, browse folder stacks, and add Downloads or Recent Files. Drag items between docks; hold Option to copy. |
 | **Find the right window** | Preview an app’s windows across displays and Spaces, then focus the one you need. Live thumbnails use optional Screen Recording access. |
@@ -112,7 +113,7 @@ The launcher works without optional macOS permissions. Enable these in **Setting
 
 | Permission | What it enables |
 | --- | --- |
-| Accessibility | Discovering and focusing application windows |
+| Accessibility | Discovering and focusing application windows, plus optional bottom-edge filtering on selected displays |
 | Screen Recording | Live window thumbnails; title and app-icon cards work without it |
 
 Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps 50 by default (up to 100), and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.

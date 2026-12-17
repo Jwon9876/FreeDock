@@ -4,6 +4,51 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension AppDelegate {
+  func updateNativeDockLock() {
+    nativeDockLock.update(
+      displays: DockDisplayManager.connectedDisplays,
+      blocked: configManager.config.blockedNativeDockDisplays)
+  }
+
+  func setFreeDockEnabled(_ enabled: Bool, on id: UUID) {
+    let displays = DockDisplayManager.connectedDisplays
+    guard let display = displays.first(where: { $0.id == id }) else { return }
+    if enabled {
+      configManager.config.hiddenFreeDockDisplays.remove(id)
+      let assigned = configManager.config.docks.filter { $0.assignedDisplay(in: displays) == id }
+      if assigned.isEmpty {
+        let dock = DockConfig(
+          name: suggestedDockName(),
+          displayPlacement: .init(
+            displayID: id, displayName: display.label, edge: .right, alignment: .center),
+          orientation: .vertical)
+        configManager.config.docks.append(dock)
+        showDock(dock)
+        preferencesStore?.selectedDockID = dock.id
+      } else {
+        for dock in assigned where dockPanels[dock.id] == nil { showDock(dock) }
+      }
+    } else {
+      configManager.config.hiddenFreeDockDisplays.insert(id)
+      for dock in configManager.config.docks where dockPanels[dock.id] != nil && !canShowDock(dock)
+      {
+        suspendedDockIDs.insert(dock.id)
+        hideDock(dock.id)
+      }
+    }
+    configManager.save()
+    rebuildMenu()
+  }
+
+  func canShowDock(_ dock: DockConfig) -> Bool {
+    guard
+      let id = dock.assignedDisplay(
+        in: DockDisplayManager.connectedDisplays,
+        frame: dockPanels[dock.id]?.frameForPersistence)
+    else { return false }
+    return !configManager.config.hiddenFreeDockDisplays.contains(id)
+  }
+
   func setPreferredDisplay(_ displayID: UUID?, for dockID: UUID) {
     guard let index = configManager.config.docks.firstIndex(where: { $0.id == dockID }) else {
       return
@@ -13,6 +58,7 @@ extension AppDelegate {
     if displayID == nil {
       dock.displayPlacement = nil
       if let panel = dockPanels[dockID] {
+        panel.pinnedPlacement = nil
         let frame = panel.frameForPersistence
         dock.position = frame.origin
         let descriptor = DockDisplayGeometry.bestDisplay(
@@ -25,9 +71,9 @@ extension AppDelegate {
         )
       }
       configManager.config.docks[index] = dock
-      preferencesStore?.replaceDock(dock)
+      if suspendedDockIDs.contains(dockID) { showDock(dock) }
       configManager.save()
-      refreshPreferencesSnapshot()
+      rebuildMenu()
       return
     }
 
@@ -57,7 +103,9 @@ extension AppDelegate {
         existingPlacement?.normalizedCenter ?? CGPoint(x: 0.5, y: 0.5)
       }
     let edge: DockScreenEdge? =
-      if dock.autoHideWhenDocked,
+      if let existingPlacement, existingPlacement.alignment != nil {
+        existingPlacement.edge
+      } else if dock.autoHideWhenDocked,
         let currentFrame,
         let currentDisplay
       {
@@ -74,61 +122,43 @@ extension AppDelegate {
       displayID: displayID,
       displayName: targetDisplay.label,
       normalizedCenter: normalizedCenter,
-      edge: edge
+      edge: edge,
+      alignment: existingPlacement?.alignment
     )
     configManager.config.docks[index] = dock
 
-    if let panel {
-      placePanel(
-        panel,
-        using: dock,
-        on: targetScreen,
-        display: targetDisplay,
-        isFallback: false,
-        animate: true
-      )
-      _ = mirrorPanelPosition(panel, on: targetDisplay)
-      dock = configManager.config.docks[index]
-    }
-
-    preferencesStore?.replaceDock(dock)
+    _ = reconcileDisplay(for: dock, animate: dock.displayPlacement?.alignment == nil)
     configManager.save()
-    refreshPreferencesSnapshot()
+    rebuildMenu()
   }
 
   func reconcileDisplayTopology() {
     TooltipManager.shared.hide()
-    let docks = configManager.config.docks
     var configChanged = false
-
-    for dock in docks {
-      guard let panel = dockPanels[dock.id],
-        let resolution = displayResolution(for: dock, panelFrame: panel.frameForPersistence)
-      else {
-        continue
-      }
-
-      placePanel(
-        panel,
-        using: dock,
-        on: resolution.screen,
-        display: resolution.display,
-        isFallback: resolution.isFallback,
-        animate: false
-      )
-      if !resolution.isFallback {
-        configChanged =
-          mirrorPanelPosition(
-            panel,
-            on: resolution.display
-          ) || configChanged
-      }
+    for dock in configManager.config.docks {
+      if reconcileDisplay(for: dock) { configChanged = true }
     }
+    if configChanged { configManager.save() }
+    rebuildMenu()
+  }
 
-    if configChanged {
-      configManager.save()
+  // Only restore panels suspended by display policy. A user-hidden panel stays hidden.
+  func reconcileDisplay(for dock: DockConfig, animate: Bool = false) -> Bool {
+    guard let panel = dockPanels[dock.id] else {
+      if suspendedDockIDs.contains(dock.id) { showDock(dock) }
+      return false
     }
-    refreshPreferencesSnapshot()
+    guard canShowDock(dock),
+      let resolution = displayResolution(for: dock, panelFrame: panel.frameForPersistence)
+    else {
+      suspendedDockIDs.insert(dock.id)
+      hideDock(dock.id)
+      return false
+    }
+    placePanel(
+      panel, using: dock, on: resolution.screen, display: resolution.display,
+      isFallback: resolution.isFallback, animate: animate)
+    return !resolution.isFallback && mirrorPanelPosition(panel, on: resolution.display)
   }
 
   func displayResolution(
@@ -163,7 +193,12 @@ extension AppDelegate {
       orientation: dock.orientation,
       autoHideWhenDocked: dock.autoHideWhenDocked
     )
-    if var placement {
+    panel.pinnedPlacement = placement?.alignment == nil ? nil : placement
+    if let aligned = placement?.alignedFrame(
+      size: panel.frame.size, screen: display.frame, visible: display.visibleFrame
+    ) {
+      targetFrame = aligned
+    } else if var placement {
       let preferredEdge = placement.edge
       placement.edge = nil
       targetFrame = DockDisplayGeometry.frame(
@@ -260,6 +295,10 @@ extension AppDelegate {
     var dock = configManager.config.docks[index]
     dock.position = panel.frameForPersistence.origin
     if var placement = dock.displayPlacement {
+      if placement.alignment != nil {
+        placement.normalizedCenter = DockDisplayGeometry.normalizedCenter(
+          of: panel.frameForPersistence, in: display.visibleFrame)
+      }
       if placement.displayID == display.id {
         placement.displayName = display.label
         dock.displayPlacement = placement
@@ -321,7 +360,7 @@ extension AppDelegate {
     }
 
     dock.position = frame.origin
-    if dock.displayPlacement != nil {
+    if dock.displayPlacement != nil, userInitiated || dock.displayPlacement?.alignment == nil {
       dock.displayPlacement = DockDisplayPlacement(
         displayID: display.id,
         displayName: display.label,

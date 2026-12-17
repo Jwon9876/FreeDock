@@ -8,6 +8,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var statusItem: NSStatusItem?
   var dockPanels: [UUID: DockPanel] = [:]
   let shortcutManager = GlobalShortcutManager()
+  let nativeDockLock = NativeDockLock()
+  var suspendedDockIDs = Set<UUID>()
   let actionUndoManager = UndoManager()
   let configManager = ConfigManager(
     configPath: FileManager.default.homeDirectoryForCurrentUser
@@ -72,6 +74,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_: Notification) {
+    nativeDockLock.onStatusChange = { [weak self] status in
+      self?.preferencesStore?.nativeDockStatus = status
+      self?.preferencesStore?.refreshPermissions()
+    }
     _lockPositions = configManager.config.lockPositions
     let shouldPresentOnboarding = OnboardingLaunchPolicy.shouldPresent(
       loadedConfigurationFromDisk: configManager.loadedFromDisk,
@@ -136,6 +142,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_: Notification) {
+    nativeDockLock.stop()
     screenParametersWorkItem?.cancel()
     itemDragCoordinator.cancel()
     windowPreviewController.close(resetNativeController: true)
@@ -152,6 +159,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidChangeScreenParameters(_: Notification) {
+    updateNativeDockLock()
     windowPreviewController.close(resetNativeController: false)
     endQuickLaunch(reactivatePreviousApplication: false)
     closeFolderStack()
@@ -331,6 +339,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func refreshPreferencesSnapshot() {
+    preferencesStore?.hiddenFreeDockDisplays = configManager.config.hiddenFreeDockDisplays
+    preferencesStore?.blockedNativeDockDisplays = configManager.config.blockedNativeDockDisplays
+    preferencesStore?.nativeDockStatus = nativeDockLock.status
     preferencesStore?.setShortcutRegistrationWarnings(shortcutRegistrationWarnings)
     preferencesStore?.reload(
       profiles: configManager.config.profiles,
@@ -445,6 +456,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       duplicateDock(dockID)
     case .deleteDock(let dockID):
       confirmAndDeleteDock(dockID)
+    case .setNativeDockAllowed(let id, let allowed):
+      if allowed {
+        configManager.config.blockedNativeDockDisplays.remove(id)
+      } else {
+        configManager.config.blockedNativeDockDisplays.insert(id)
+      }
+      updateNativeDockLock()
+      configManager.save()
+      refreshPreferencesSnapshot()
+    case .setFreeDockEnabled(let id, let enabled):
+      setFreeDockEnabled(enabled, on: id)
     case .setDockDisplay(let dockID, let displayID):
       setPreferredDisplay(displayID, for: dockID)
     case .addDockItems(let dockID):
@@ -775,21 +797,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc func toggleDock(_ sender: NSMenuItem) {
     guard let id = sender.representedObject as? UUID else { return }
-    if let panel = dockPanels[id] {
-      endQuickLaunch(
-        ifDockID: id,
-        reactivatePreviousApplication: false
-      )
-      closeFolderStack(for: id)
-      cancelDockResizeWork(for: id)
-      pendingAutoHideUpdates.removeValue(forKey: id)
-      // A destroyed panel must not leave its window preview, its event monitors
-      // or a `.presented` hover session behind.
-      windowPreviewController.close(resetNativeController: true)
-      panel.tearDown()
-      dockPanels.removeValue(forKey: id)
-      dockStates.removeValue(forKey: id)
-      runtimeDisplayStates.removeValue(forKey: id)
+    if dockPanels[id] != nil {
+      hideDock(id)
     } else if let config = configManager.config.docks.first(where: { $0.id == id }) {
       showDock(config)
     }
@@ -853,7 +862,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     rebuildMenu()
   }
 
-  func performDeleteDock(_ id: UUID) {
+  func hideDock(_ id: UUID) {
     endQuickLaunch(
       ifDockID: id,
       reactivatePreviousApplication: false
@@ -868,6 +877,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     dockPanels.removeValue(forKey: id)
     dockStates.removeValue(forKey: id)
     runtimeDisplayStates.removeValue(forKey: id)
+  }
+
+  func performDeleteDock(_ id: UUID) {
+    suspendedDockIDs.remove(id)
+    hideDock(id)
     configManager.config.docks.removeAll(where: { $0.id == id })
     configManager.save()
     rebuildMenu()
@@ -1042,6 +1056,7 @@ extension AppDelegate: DockPanelDelegate {
   }
 
   func dockPanelDidMove(_ panel: DockPanel) {
+    panel.pinnedPlacement = nil
     windowPreviewController.close(
       forDockID: panel.dockID,
       resetNativeController: false
@@ -1073,6 +1088,13 @@ extension AppDelegate: DockPanelDelegate {
       updateAutoHideGeometry(for: panel, restingFrame: snapped)
     }
     _ = persistPanelPlacement(panel, userInitiated: true)
+    if let displayID = runtimeDisplayStates[panel.dockID]?.effectiveDisplayID,
+      configManager.config.hiddenFreeDockDisplays.contains(displayID)
+    {
+      suspendedDockIDs.insert(panel.dockID)
+      hideDock(panel.dockID)
+      rebuildMenu()
+    }
     configManager.save()
     refreshPreferencesSnapshot()
   }

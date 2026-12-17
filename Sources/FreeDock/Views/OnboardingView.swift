@@ -324,7 +324,7 @@ struct OnboardingView: View {
           permissionRow(
             symbol: "macwindow.on.rectangle",
             title: "Window switching",
-            text: "Accessibility lets FreeDock discover and focus an app’s windows.",
+            text: "Accessibility enables window switching and optional macOS Dock blocking.",
             granted: accessibilityGranted,
             action: {
               accessibilityGranted = requestAccessibility()

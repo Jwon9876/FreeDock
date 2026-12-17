@@ -319,7 +319,9 @@ struct DockPreferencesView: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 22) {
             switch pane {
-            case .general: generalSection
+            case .general:
+              displaySection
+              generalSection
             case .profiles: profileAutomationSection
             case .privacy: permissionsSection
             case .backups: configurationSection
@@ -654,10 +656,16 @@ struct DockPreferencesView: View {
 
   func displayHelpText(for dock: DockConfig) -> String {
     if isPreferredDisplayUnavailable(for: dock) {
+      if dock.displayPlacement?.alignment != nil {
+        return "Hidden until this display reconnects."
+      }
       return "Temporarily shown on the main display. It will return when this display reconnects."
     }
     if dock.displayPlacement == nil {
       return "Uses the display where this dock is currently positioned."
+    }
+    if let id = dock.displayPlacement?.displayID, store.hiddenFreeDockDisplays.contains(id) {
+      return "FreeDock is disabled for this display in General."
     }
     return "Keeps this dock on the selected display."
   }

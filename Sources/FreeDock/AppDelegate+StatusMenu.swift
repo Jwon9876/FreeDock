@@ -128,7 +128,8 @@ extension AppDelegate {
           keyEquivalent: ""
         )
         dockToEdgeItem.representedObject = dock.id
-        dockToEdgeItem.isEnabled = dockPanels[dock.id] != nil
+        dockToEdgeItem.isEnabled =
+          dockPanels[dock.id] != nil && dock.displayPlacement?.alignment == nil
         dockMenu.addItem(dockToEdgeItem)
 
         let toggle = NSMenuItem(
@@ -137,6 +138,7 @@ extension AppDelegate {
           keyEquivalent: ""
         )
         toggle.representedObject = dock.id
+        toggle.isEnabled = canShowDock(dock)
         dockMenu.addItem(toggle)
 
         dockMenu.addItem(.separator())
@@ -314,7 +316,7 @@ extension AppDelegate {
       // The clamp is only a fix if it survives relaunch, and the auto-hide edges
       // were computed for the display the panel was previously on.
       updateAutoHideGeometry(for: panel)
-      _ = persistPanelPlacement(panel, userInitiated: true)
+      _ = persistPanelPlacement(panel, userInitiated: panel.pinnedPlacement == nil)
     }
     configManager.save()
   }

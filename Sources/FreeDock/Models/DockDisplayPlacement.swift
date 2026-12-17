@@ -2,6 +2,10 @@ import Cocoa
 import ColorSync
 import Foundation
 
+enum DockEdgeAlignment: String, Codable, CaseIterable, Sendable {
+  case start, center, end
+}
+
 enum DockScreenEdge: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
   case left
   case right
@@ -24,17 +28,21 @@ struct DockDisplayPlacement: Codable, Equatable, Sendable {
   var displayName: String?
   var normalizedCenter: CGPoint
   var edge: DockScreenEdge?
+  // A nil alignment keeps the user's manual position, including legacy auto-hide edges.
+  var alignment: DockEdgeAlignment?
 
   init(
     displayID: UUID,
     displayName: String? = nil,
     normalizedCenter: CGPoint = CGPoint(x: 0.5, y: 0.5),
-    edge: DockScreenEdge? = nil
+    edge: DockScreenEdge? = nil,
+    alignment: DockEdgeAlignment? = nil
   ) {
     self.displayID = displayID
     self.displayName = displayName
     self.normalizedCenter = DockDisplayGeometry.clamped(normalizedCenter)
     self.edge = edge
+    self.alignment = edge == nil ? nil : alignment
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -42,6 +50,7 @@ struct DockDisplayPlacement: Codable, Equatable, Sendable {
     case displayName
     case normalizedCenter
     case edge
+    case alignment
   }
 
   init(from decoder: Decoder) throws {
@@ -53,20 +62,43 @@ struct DockDisplayPlacement: Codable, Equatable, Sendable {
         ?? CGPoint(x: 0.5, y: 0.5)
     )
     edge = try? container.decode(DockScreenEdge.self, forKey: .edge)
+    alignment =
+      edge == nil ? nil : try? container.decode(DockEdgeAlignment.self, forKey: .alignment)
   }
 
   func respecting(
     orientation: Orientation,
     autoHideWhenDocked: Bool
   ) -> DockDisplayPlacement {
-    guard autoHideWhenDocked,
+    guard autoHideWhenDocked || alignment != nil,
       edge?.isCompatible(with: orientation) != false
     else {
       var placement = self
       placement.edge = nil
+      placement.alignment = nil
       return placement
     }
     return self
+  }
+
+  func alignedFrame(size: CGSize, screen: CGRect, visible: CGRect) -> CGRect? {
+    guard let edge, let alignment else { return nil }
+    var frame = CGRect(origin: visible.origin, size: size)
+    // Center on the physical display, even when the menu bar removes space at the top.
+    if edge.isCompatible(with: .vertical) {
+      switch alignment {
+      case .start: frame.origin.y = visible.maxY - size.height
+      case .center: frame.origin.y = screen.midY - size.height / 2
+      case .end: frame.origin.y = visible.minY
+      }
+    } else {
+      switch alignment {
+      case .start: frame.origin.x = visible.minX
+      case .center: frame.origin.x = screen.midX - size.width / 2
+      case .end: frame.origin.x = visible.maxX - size.width
+      }
+    }
+    return DockDisplayGeometry.dockedFrame(frame, at: edge, in: visible)
   }
 
   /// A display's CG UUID changes when it is re-plugged through a different
@@ -118,6 +150,21 @@ struct DockDisplayDescriptor: Identifiable, Equatable, Sendable {
 struct DockDisplayResolution: Equatable, Sendable {
   let display: DockDisplayDescriptor
   let isFallback: Bool
+}
+
+extension DockConfig {
+  func assignedDisplay(in displays: [DockDisplayDescriptor], frame: CGRect? = nil) -> UUID? {
+    guard
+      let resolution = DockDisplayGeometry.resolveDisplay(
+        for: displayPlacement,
+        panelFrame: frame ?? CGRect(origin: position, size: CGSize(width: 1, height: 1)),
+        among: displays
+      )
+    else { return nil }
+    // A pinned shelf should never be restored on top of the main display's Dock.
+    if resolution.isFallback && displayPlacement?.alignment != nil { return nil }
+    return resolution.display.id
+  }
 }
 
 enum DockDisplayGeometry {
@@ -185,6 +232,7 @@ enum DockDisplayGeometry {
     }
 
     var offsetPlacement = placement
+    offsetPlacement.alignment = nil
     offsetPlacement.normalizedCenter = clamped(
       CGPoint(
         x: placement.normalizedCenter.x + delta.x / visibleFrame.width,

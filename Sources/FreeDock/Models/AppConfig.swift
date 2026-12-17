@@ -10,6 +10,8 @@ struct AppConfig: Codable, Sendable {
   var recentApplications: [RecentApplicationRecord]
   var themes: [DockTheme]
   var lockPositions: Bool
+  var hiddenFreeDockDisplays: Set<UUID> = []
+  var blockedNativeDockDisplays: Set<UUID> = []
 
   init(
     docks: [DockConfig] = [],
@@ -95,6 +97,8 @@ struct AppConfig: Codable, Sendable {
     case recentApplications
     case themes
     case lockPositions
+    case hiddenFreeDockDisplays
+    case blockedNativeDockDisplays
   }
 
   init(from decoder: Decoder) throws {
@@ -119,6 +123,11 @@ struct AppConfig: Codable, Sendable {
     )
     themes = container.tolerantArray(DockTheme.self, forKey: .themes)
     lockPositions = (try? container.decode(Bool.self, forKey: .lockPositions)) ?? false
+
+    hiddenFreeDockDisplays = Set(
+      container.tolerantArray(UUID.self, forKey: .hiddenFreeDockDisplays))
+    blockedNativeDockDisplays = Set(
+      container.tolerantArray(UUID.self, forKey: .blockedNativeDockDisplays))
 
     // Profiles and legacy docks are decoded one element at a time for the same
     // reason as docks and items: one malformed entry must not fail the config.
@@ -167,5 +176,11 @@ struct AppConfig: Codable, Sendable {
     try container.encode(recentApplications, forKey: .recentApplications)
     try container.encode(themes, forKey: .themes)
     try container.encode(lockPositions, forKey: .lockPositions)
+    try container.encode(
+      hiddenFreeDockDisplays.sorted { $0.uuidString < $1.uuidString },
+      forKey: .hiddenFreeDockDisplays)
+    try container.encode(
+      blockedNativeDockDisplays.sorted { $0.uuidString < $1.uuidString },
+      forKey: .blockedNativeDockDisplays)
   }
 }

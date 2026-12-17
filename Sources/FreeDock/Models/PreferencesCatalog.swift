@@ -66,6 +66,8 @@ enum PreferencesCatalog {
     .init("Item spacing", in: .layout, keywords: "gap padding distance"),
     .init("Running indicators", in: .layout, keywords: "dots active open"),
     .init("Display", in: .layout, keywords: "monitor screen placement"),
+    .init("Edge", in: .layout, keywords: "top bottom left right manual position"),
+    .init("Alignment", in: .layout, keywords: "start center end middle"),
     .init("Orientation", in: .layout, keywords: "horizontal vertical side"),
 
     // Content
@@ -95,6 +97,7 @@ enum PreferencesCatalog {
       keywords: "quick launch search scope profile"),
 
     // General
+    .init("Displays", in: .general, keywords: "monitor allow macOS Dock lock block FreeDock"),
     .init("Launch at login", in: .general, keywords: "startup login start automatically"),
     .init("Show or hide docks", in: .general, keywords: "shortcut hotkey global toggle"),
     .init("Quick Launch", in: .general, keywords: "shortcut hotkey global search"),
@@ -109,7 +112,9 @@ enum PreferencesCatalog {
       "Automation rules", in: .profiles, keywords: "activate switch profile automatically"),
 
     // Privacy
-    .init("Window switching", in: .privacy, keywords: "accessibility permission windows"),
+    .init(
+      "Window switching and Dock blocking", in: .privacy,
+      keywords: "accessibility permission windows"),
     .init("Window thumbnails", in: .privacy, keywords: "screen recording permission previews"),
 
     // Backups

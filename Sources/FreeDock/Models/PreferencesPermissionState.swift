@@ -131,7 +131,7 @@ struct PreferencesPermissionPresentation:
       return "Checking whether FreeDock can discover and focus app windows."
     case (.accessibility, .notGranted):
       return
-        "Required for window switching. FreeDock uses Accessibility only to discover and focus app windows."
+        "Required for window switching and blocking the macOS Dock at selected bottom edges."
     case (.accessibility, .granted):
       return "Window switching is enabled. FreeDock can discover and focus app windows."
     case (.screenRecording, .checking):
