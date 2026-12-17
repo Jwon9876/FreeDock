@@ -602,32 +602,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     shortcutManager.reset()
     registeredShortcutSettings = nil
     shortcutRegistrationWarnings = [:]
-    let showHide = settings.showHideDocks
-    let didRegisterShowHide = shortcutManager.register(
-      id: 1,
-      keyCode: showHide.keyCode,
-      modifiers: showHide.modifiers
-    ) { [weak self] in
-      self?.toggleActiveProfileDocks()
-    }
-    let quickLaunch = settings.quickLaunch
-    let didRegisterQuickLaunch = shortcutManager.register(
-      id: 100,
-      keyCode: quickLaunch.keyCode,
-      modifiers: quickLaunch.modifiers
-    ) { [weak self] in
-      self?.toggleQuickLaunch()
-    }
     let warning = "Unavailable. macOS or another app may already use this shortcut."
-    if !didRegisterShowHide {
-      shortcutRegistrationWarnings[GlobalShortcutAction.showHideDocks.title] = warning
+    if let showHide = settings.showHideDocks {
+      let registered = shortcutManager.register(
+        id: 1, keyCode: showHide.keyCode, modifiers: showHide.modifiers
+      ) { [weak self] in self?.toggleActiveProfileDocks() }
+      if !registered {
+        shortcutRegistrationWarnings[GlobalShortcutAction.showHideDocks.title] = warning
+      }
     }
-    if !didRegisterQuickLaunch {
-      shortcutRegistrationWarnings[GlobalShortcutAction.quickLaunch.title] = warning
-      NSLog("FreeDock could not register the configured global Quick Launch shortcut.")
+    if let quickLaunch = settings.quickLaunch {
+      let registered = shortcutManager.register(
+        id: 100, keyCode: quickLaunch.keyCode, modifiers: quickLaunch.modifiers
+      ) { [weak self] in self?.toggleQuickLaunch() }
+      if !registered {
+        shortcutRegistrationWarnings[GlobalShortcutAction.quickLaunch.title] = warning
+        NSLog("FreeDock could not register the configured global Quick Launch shortcut.")
+      }
     }
-
-    var didRegisterProfiles = true
     for (index, profile) in configManager.config.profiles.enumerated() {
       guard let shortcut = settings.shortcut(forProfile: profile.id) else {
         continue
@@ -639,14 +631,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       ) { [weak self] in
         self?.activateProfile(profile.id)
       }
-      didRegisterProfiles = didRegisterProfiles && registered
       if !registered {
         shortcutRegistrationWarnings[profile.id.uuidString] = warning
       }
     }
-    let didRegister =
-      didRegisterShowHide && didRegisterQuickLaunch
-      && didRegisterProfiles
+    let didRegister = !shortcutManager.hasRegistrationFailures
     if didRegister {
       registeredShortcutSettings = settings
     }
@@ -678,7 +667,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     let previous = configManager.config.globalShortcuts
     configManager.config.globalShortcuts = settings
-    guard configureGlobalShortcutsIfNeeded() else {
+    // An unrelated registration conflict must not re-enable a shortcut just cleared.
+    let cleared = GlobalShortcutAction.allCases.contains {
+      previous.shortcut(for: $0) != nil && settings.shortcut(for: $0) == nil
+    }
+    guard configureGlobalShortcutsIfNeeded() || cleared else {
       configManager.config.globalShortcuts = previous
       configureGlobalShortcutsIfNeeded()
       return "macOS could not register that shortcut. It may already be used by another app."

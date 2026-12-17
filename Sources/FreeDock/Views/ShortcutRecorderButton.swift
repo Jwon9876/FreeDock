@@ -4,67 +4,23 @@ import SwiftUI
 
 struct ShortcutRecorderButton: NSViewRepresentable {
   let shortcut: GlobalShortcut?
-  let allowsClearing: Bool
   let onChange: (GlobalShortcut?) -> Void
 
-  init(
-    shortcut: GlobalShortcut,
-    onChange: @escaping (GlobalShortcut) -> Void
-  ) {
-    self.shortcut = shortcut
-    allowsClearing = false
-    self.onChange = { value in
-      if let value { onChange(value) }
-    }
-  }
-
-  init(
-    optionalShortcut: GlobalShortcut?,
-    allowsClearing: Bool = true,
-    onChange: @escaping (GlobalShortcut?) -> Void
-  ) {
-    shortcut = optionalShortcut
-    self.allowsClearing = allowsClearing
-    self.onChange = onChange
-  }
-
-  func makeCoordinator() -> Coordinator {
-    Coordinator(onChange: onChange)
-  }
-
   func makeNSView(context: Context) -> ShortcutRecorderNSButton {
-    let button = ShortcutRecorderNSButton()
-    button.onChange = context.coordinator.onChange
-    button.shortcut = shortcut
-    button.allowsClearing = allowsClearing
-    return button
+    ShortcutRecorderNSButton()
   }
 
-  func updateNSView(
-    _ button: ShortcutRecorderNSButton,
-    context: Context
-  ) {
-    context.coordinator.onChange = onChange
-    button.onChange = context.coordinator.onChange
+  func updateNSView(_ button: ShortcutRecorderNSButton, context: Context) {
+    button.onChange = onChange
     button.shortcut = shortcut
-    button.allowsClearing = allowsClearing
-  }
-
-  final class Coordinator {
-    var onChange: (GlobalShortcut?) -> Void
-
-    init(onChange: @escaping (GlobalShortcut?) -> Void) {
-      self.onChange = onChange
-    }
   }
 }
 
 final class ShortcutRecorderNSButton: NSButton {
   var onChange: ((GlobalShortcut?) -> Void)?
-  var shortcut: GlobalShortcut? = .defaultShowHide {
+  var shortcut: GlobalShortcut? {
     didSet { updateTitle() }
   }
-  var allowsClearing = false
   private var isRecording = false
   private var keyMonitor: Any?
 
@@ -107,8 +63,7 @@ final class ShortcutRecorderNSButton: NSButton {
       finishRecording()
       return
     }
-    if allowsClearing,
-      Self.carbonModifiers(from: event.modifierFlags) == 0,
+    if Self.carbonModifiers(from: event.modifierFlags) == 0,
       [UInt16(kVK_Delete), UInt16(kVK_ForwardDelete)]
         .contains(event.keyCode)
     {

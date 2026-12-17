@@ -9,9 +9,50 @@ struct GlobalShortcutTests {
   @Test("Default shortcuts preserve existing behavior")
   func defaults() {
     let settings = GlobalShortcutSettings()
-    #expect(settings.showHideDocks.displayName == "⌃⌥Space")
-    #expect(settings.quickLaunch.displayName == "⇧⌘Space")
+    #expect(settings.showHideDocks?.displayName == "⌃⌥Space")
+    #expect(settings.quickLaunch?.displayName == "⇧⌘Space")
     #expect(settings.validationError() == nil)
+  }
+
+  @MainActor
+  @Test("Clearing Show/Hide releases Command-S and survives a configuration reload")
+  func clearShowHide() throws {
+    let profile = DockProfile(name: "Work")
+    let save = GlobalShortcut(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(cmdKey))
+    var config = AppConfig(profiles: [profile], globalShortcuts: .init(showHideDocks: save))
+    let original = config.globalShortcuts
+    let store = DockPreferencesStore(
+      profiles: [profile], activeProfileID: profile.id, globalShortcuts: original,
+      onChange: { _, _ in }, onManagementAction: { _ in },
+      onGlobalShortcutsChange: {
+        config.globalShortcuts = $0
+        return nil
+      })
+    store.updateGlobalShortcut(nil, for: .showHideDocks)
+    #expect(store.globalShortcuts.showHideDocks == nil)
+    let restored = try ConfigFileCodec.decode(ConfigFileCodec.encode(config)).globalShortcuts
+    #expect(restored.showHideDocks == nil)
+    #expect(restored.quickLaunch == original.quickLaunch)
+    #expect(restored.profileShortcuts == original.profileShortcuts)
+    store.updateGlobalShortcut(save, for: .quickLaunch)
+    #expect(store.shortcutError == nil)
+    #expect(config.globalShortcuts.quickLaunch == save)
+    store.updateGlobalShortcut(nil, for: .quickLaunch)
+    let empty = try ConfigFileCodec.decode(ConfigFileCodec.encode(config)).globalShortcuts
+    #expect(empty.showHideDocks == nil && empty.quickLaunch == nil)
+    #expect(empty.validationError() == nil)
+    store.resetGlobalShortcuts()
+    #expect(config.globalShortcuts.showHideDocks == .defaultShowHide)
+    #expect(config.globalShortcuts.quickLaunch == .defaultQuickLaunch)
+  }
+
+  @Test("Missing or malformed actions fall back independently of an explicit null")
+  func legacyAndCleared() throws {
+    for json in [#"{"quickLaunch":null}"#, #"{"showHideDocks":"broken","quickLaunch":null}"#] {
+      let decoded = try JSONDecoder().decode(GlobalShortcutSettings.self, from: Data(json.utf8))
+      #expect(decoded.showHideDocks == .defaultShowHide)
+      #expect(decoded.quickLaunch == nil)
+    }
   }
 
   @Test("Shortcut settings round-trip in application config")

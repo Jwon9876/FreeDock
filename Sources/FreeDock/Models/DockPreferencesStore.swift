@@ -293,7 +293,7 @@ final class DockPreferencesStore: ObservableObject {
   }
 
   func updateGlobalShortcut(
-    _ shortcut: GlobalShortcut,
+    _ shortcut: GlobalShortcut?,
     for action: GlobalShortcutAction
   ) {
     var candidate = globalShortcuts

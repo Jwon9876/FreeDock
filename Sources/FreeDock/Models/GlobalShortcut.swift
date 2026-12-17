@@ -112,13 +112,13 @@ struct ProfileShortcutAssignment: Codable, Equatable, Sendable, Identifiable {
 }
 
 struct GlobalShortcutSettings: Codable, Equatable, Sendable {
-  var showHideDocks: GlobalShortcut
-  var quickLaunch: GlobalShortcut
+  var showHideDocks: GlobalShortcut?
+  var quickLaunch: GlobalShortcut?
   private(set) var profileShortcuts: [ProfileShortcutAssignment]
 
   init(
-    showHideDocks: GlobalShortcut = .defaultShowHide,
-    quickLaunch: GlobalShortcut = .defaultQuickLaunch,
+    showHideDocks: GlobalShortcut? = .defaultShowHide,
+    quickLaunch: GlobalShortcut? = .defaultQuickLaunch,
     profileShortcuts: [ProfileShortcutAssignment] = []
   ) {
     self.showHideDocks = showHideDocks
@@ -134,33 +134,34 @@ struct GlobalShortcutSettings: Codable, Equatable, Sendable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    // One missing or mistyped shortcut costs that shortcut, not the whole block:
-    // a damaged show/hide binding must not take the Quick Launch one — or the
-    // per-profile assignments, which live under their own key — down with it.
-    showHideDocks =
-      (try? container.decodeIfPresent(
-        GlobalShortcut.self,
-        forKey: .showHideDocks
-      )) ?? GlobalShortcut.defaultShowHide
-    quickLaunch =
-      (try? container.decodeIfPresent(
-        GlobalShortcut.self,
-        forKey: .quickLaunch
-      )) ?? GlobalShortcut.defaultQuickLaunch
+    // A saved null means disabled. Legacy or damaged entries keep their defaults.
+    func read(_ key: CodingKeys, fallback: GlobalShortcut) -> GlobalShortcut? {
+      if (try? container.decodeNil(forKey: key)) == true { return nil }
+      return (try? container.decode(GlobalShortcut.self, forKey: key)) ?? fallback
+    }
+    showHideDocks = read(.showHideDocks, fallback: .defaultShowHide)
+    quickLaunch = read(.quickLaunch, fallback: .defaultQuickLaunch)
     profileShortcuts = container.tolerantArray(
       ProfileShortcutAssignment.self,
       forKey: .profileShortcuts
     )
   }
 
-  func shortcut(for action: GlobalShortcutAction) -> GlobalShortcut {
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(showHideDocks, forKey: .showHideDocks)
+    try container.encode(quickLaunch, forKey: .quickLaunch)
+    try container.encode(profileShortcuts, forKey: .profileShortcuts)
+  }
+
+  func shortcut(for action: GlobalShortcutAction) -> GlobalShortcut? {
     switch action {
     case .showHideDocks: return showHideDocks
     case .quickLaunch: return quickLaunch
     }
   }
 
-  mutating func set(_ shortcut: GlobalShortcut, for action: GlobalShortcutAction) {
+  mutating func set(_ shortcut: GlobalShortcut?, for action: GlobalShortcutAction) {
     switch action {
     case .showHideDocks: showHideDocks = shortcut
     case .quickLaunch: quickLaunch = shortcut
@@ -201,8 +202,8 @@ struct GlobalShortcutSettings: Codable, Equatable, Sendable {
     }
 
     var used = Set(retained.compactMap(\.shortcut))
-    used.insert(showHideDocks)
-    used.insert(quickLaunch)
+    if let showHideDocks { used.insert(showHideDocks) }
+    if let quickLaunch { used.insert(quickLaunch) }
     for profile in profiles where !seenIDs.contains(profile.id) {
       let shortcut = Self.defaultProfileShortcuts.first(where: {
         !used.contains($0)
@@ -218,14 +219,15 @@ struct GlobalShortcutSettings: Codable, Equatable, Sendable {
   }
 
   func validationError() -> String? {
-    guard showHideDocks.isValid, quickLaunch.isValid else {
+    let assigned = [showHideDocks, quickLaunch].compactMap { $0 }
+    guard assigned.allSatisfy(\.isValid) else {
       return "Shortcuts need a supported key and at least one modifier."
     }
-    guard showHideDocks != quickLaunch else {
+    var used = Set(assigned)
+    guard used.count == assigned.count else {
       return "Show/Hide and Quick Launch cannot use the same shortcut."
     }
 
-    var used: Set<GlobalShortcut> = [showHideDocks, quickLaunch]
     for assignment in profileShortcuts {
       guard let shortcut = assignment.shortcut else { continue }
       guard shortcut.isValid else {

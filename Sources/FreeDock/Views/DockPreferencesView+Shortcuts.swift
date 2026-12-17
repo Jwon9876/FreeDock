@@ -89,7 +89,7 @@ extension DockPreferencesView {
       Divider()
 
       HStack {
-        Text("Click a shortcut, then type a new key combination.")
+        Text("Click a shortcut, then type a new combination or press Delete to clear it.")
           .font(.caption)
           .foregroundStyle(.secondary)
         Spacer()
@@ -115,12 +115,16 @@ extension DockPreferencesView {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      ShortcutRecorderButton(
-        shortcut: store.globalShortcuts.shortcut(for: action)
-      ) { shortcut in
+      let current = store.globalShortcuts.shortcut(for: action)
+      ShortcutRecorderButton(shortcut: current) { shortcut in
         store.updateGlobalShortcut(shortcut, for: action)
       }
       .frame(width: 135, height: 26)
+
+      Button("Clear") { store.updateGlobalShortcut(nil, for: action) }
+        .accessibilityLabel("Clear shortcut for \(action.title)")
+        .controlSize(.small)
+        .disabled(current == nil)
     }
   }
 
@@ -158,7 +162,7 @@ extension DockPreferencesView {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       ShortcutRecorderButton(
-        optionalShortcut: store.globalShortcuts.shortcut(
+        shortcut: store.globalShortcuts.shortcut(
           forProfile: profile.id
         )
       ) { shortcut in

@@ -16,6 +16,10 @@
 
 Launch at login requires macOS 13 or later.
 
+## Clearing a shortcut
+
+In **Settings → General**, choose **Clear** beside **Show or hide docks** or **Quick Launch**. You can also click a shortcut and press Delete. **None** means the key combination is available to other apps, including after restarting FreeDock. **Restore Defaults** resets every shortcut, including profile shortcuts.
+
 ## Display settings
 
 For a main display with the macOS Dock and a second display with FreeDock on the right, follow these steps.
